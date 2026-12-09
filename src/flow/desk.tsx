@@ -15,7 +15,7 @@ import { useAccountPolling } from "../shieldtx/useAccountPolling";
  */
 export function DeskProvider({ children }: { children: ReactNode }) {
   const { ready, authenticated, login, logout, user, getAccessToken, connectWallet } = usePrivy();
-  const { wallets } = useWallets();
+  const { wallets, ready: walletsReady } = useWallets();
   const shield = useShieldTx({
     apiUrl: shieldTxApiUrl,
     getAccessToken,
@@ -63,6 +63,7 @@ export function DeskProvider({ children }: { children: ReactNode }) {
     logout,
     connectWallet,
     wallets,
+    walletsReady,
     userId: user?.id,
     busy,
     notice,
@@ -81,6 +82,7 @@ type Desk = {
   logout: () => void;
   connectWallet: () => void;
   wallets: ReturnType<typeof useWallets>["wallets"];
+  walletsReady: boolean;
   userId: string | undefined;
   busy: boolean;
   notice: string;

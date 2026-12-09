@@ -7,7 +7,7 @@ import { useDesk } from "../desk";
 import { Step } from "./Step";
 
 export function DepositStep() {
-  const { authenticated, busy, connectWallet, wallets, run, shield, poll } = useDesk();
+  const { authenticated, busy, connectWallet, wallets, walletsReady, run, shield, poll } = useDesk();
   const [amount, setAmount] = useState("10");
   const [selected, setSelected] = useState("");
   const wallet = wallets.find((item) => item.address === selected) ?? wallets[0];
@@ -48,8 +48,8 @@ export function DepositStep() {
         >
           Deposit
         </button>
-        <button disabled={!authenticated || busy} onClick={() => connectWallet()}>
-          Connect a wallet
+        <button disabled={!authenticated || !walletsReady || busy || Boolean(wallet)} onClick={() => connectWallet()}>
+          {!walletsReady ? "Checking wallets…" : wallet ? "Wallet connected" : "Connect a wallet"}
         </button>
       </div>
       {poll.config && !executionEnabled && (
