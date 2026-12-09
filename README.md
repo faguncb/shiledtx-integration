@@ -1,90 +1,158 @@
 # ShieldTX partner integration
 
-This app adds shielded trading to an existing Privy login. Users sign in here, approve a ShieldTX link in a hosted window, then deposit and trade from this UI.
+This app adds shielded trading to an existing Privy login. A user signs in with your Privy app, approves a ShieldTX link in a hosted window, then deposits and trades from this page.
 
-The frontend calls the ShieldTX coordinator with the user's current Privy access token. Your Privy app secret and authorization private keys stay on your own infrastructure.
+The browser calls the ShieldTX coordinator with that user's current Privy access token. Your Privy app secret and authorization private keys stay on your own infrastructure. This UI does not send policy rules, wallet owners, or recipient overrides. The coordinator creates those during connect.
 
-## File map
+## Before you run it
 
-Read the app in this order. Each step file is one part of the partner flow.
+Register these with ShieldTX:
 
-| File | What it does |
+1. Your public Privy app ID.
+2. Your ES256 token-verification public key.
+3. Every frontend origin, including the scheme and port. For local development that is `http://localhost:3000`.
+
+You also need:
+
+- Node.js 22 or newer
+- The coordinator URL supplied for your integration
+- A Privy app your users already sign in with
+
+If Privy restricts allowed domains, add `http://localhost:3000` under Configuration → App settings → Domains.
+
+For a development app, enable Privy test accounts under User management → Authentication → Advanced. Use that app for partner login, and a separate ShieldTX test account in the hosted window.
+
+## Execute the project
+
+From the repository root:
+
+1. Install dependencies.
+
+   ```sh
+   npm install
+   ```
+
+2. Create the local environment file.
+
+   ```sh
+   cp .env.example .env.local
+   ```
+
+3. Fill in the two public values in `.env.local`.
+
+   ```sh
+   NEXT_PUBLIC_PRIVY_APP_ID=<your Privy app ID>
+   NEXT_PUBLIC_SHIELDTX_API_URL=https://<coordinator-origin>/api/shieldtx
+   ```
+
+   Use the coordinator URL from your integration. A trailing `/api/shieldtx` is accepted. The app strips that suffix, then the client adds it back on every request.
+
+4. Start the dev server.
+
+   ```sh
+   npm run dev
+   ```
+
+5. Open [http://localhost:3000](http://localhost:3000).
+
+If either environment variable is missing, the page shows the setup instructions and does not load Privy.
+
+Other commands:
+
+| Command | What it does |
 | --- | --- |
-| `src/providers.tsx` | Your Privy provider. ShieldTX has its own login window. |
-| `src/config.ts` | The two public environment variables. |
-| `src/shieldtx/guide.ts` | Wallet-ready rule and stable retry ids. |
+| `npm test` | Checks the wallet-ready rule, the coordinator URL, and stable retry ids |
+| `npm run typecheck` | Typechecks the app and the ShieldTX client |
+| `npm run build` | Production build |
+| `npm start` | Serves the production build on `http://localhost:3000` |
+
+`npm start` is only for a build you already produced with `npm run build`. Day-to-day work uses `npm run dev`.
+
+## Use the app, step by step
+
+Work through the six cards on the page in order. The header shows the network and the spendable USDC balance. Account and balance reads refresh every five seconds and do not open the ShieldTX window.
+
+### 1. Sign in with your Privy app
+
+Click **Sign in** and complete your existing Privy login. Every later coordinator call asks `getAccessToken()` again, so a refreshed token is sent automatically.
+
+Signing out of this app leaves the saved ShieldTX link in place. It does not disconnect ShieldTX.
+
+### 2. Connect ShieldTX
+
+Click **Connect ShieldTX**. The click is required so the browser can open the hosted window.
+
+In that window the user signs up or logs in, then approves linking their ShieldTX account to your app. ShieldTX checks both access tokens, checks wallet ownership, and saves the connection. The window also starts the session used for balance reads, then closes.
+
+After a successful connect, the coordinator creates policies, recipient sets, and empty trading wallets. That setup moves no funds.
+
+**Disconnect ShieldTX** blocks new setup, wallet replenishment, and new trades. Trades that were already accepted can still be closed, and reshield stays available.
+
+If a balance read returns `READ_SESSION_REQUIRED`, the page shows **Refresh ShieldTX session**. Click it to open the approval window again, then balance polling resumes.
+
+### 3. Wait for wallets
+
+Leave the page open. It rechecks until all of these are true:
+
+- The ShieldTX account is linked
+- Setup has finished (`setupReady`)
+- One position wallet is `available` with `revocationState: "active"`
+- One relay wallet is `available` with `revocationState: "active"`
+
+An open needs both wallets. Prewarming needs no second approval.
+
+### 4. Deposit USDC
+
+Enter a USDC amount as a decimal string with at most six decimal places, such as `10` or `10.50`. Choose the funding wallet, then click **Deposit**.
+
+The client switches to the chain from the coordinator (Arbitrum, or Arbitrum Sepolia on testnet), approves USDC if needed, and sends the vault deposit. A confirmed transaction is not spendable yet. Wait until **Spendable USDC** in the header updates.
+
+Deposit and open stay disabled until the coordinator reports that trading is enabled.
+
+### 5. Open a trade
+
+Fill in the market, direction, margin, and leverage. Take-profit and stop-loss prices are optional. Amounts and prices are decimal strings.
+
+**Funding required** is only an estimate. It includes margin plus headroom and does not submit the order.
+
+Click **Approve and open**. The ShieldTX window shows the order, and the user signs the funding intent. The coordinator funds the protocol and sends the order to Hyperliquid. The page then shows the trade id and follows its stage. An accepted open is not the same as a filled trade.
+
+If the open response is lost, click **Retry the same order**. The retry looks up `GET /orders/{clientOrderId}` and reuses the same order id. Click **Discard and edit** before changing the order, because a different order needs a new id.
+
+### 6. Close and reshield
+
+On an open position, click **Close position**. On a funded trade that is still waiting for entry, click **Cancel and return**. Each trade keeps one close id, and a retry of that close reuses it.
+
+Click **Reshield** when the return to the shielded balance needs to be requested or resumed. Watch `reshieldStage` in the table and **Spendable USDC** in the header until the returned funds are spendable.
+
+## Where each step lives
+
+Read the source in this order.
+
+| File | Role |
+| --- | --- |
+| `src/providers.tsx` | Privy provider. ShieldTX login stays in its own window. |
+| `src/config.ts` | Reads the two public environment variables. |
 | `src/flow/desk.tsx` | Connects Privy, `useShieldTx()`, and the polls. |
 | `src/shieldtx/useAccountPolling.ts` | Account and balance reads every five seconds. |
-| `src/flow/steps/SignInStep.tsx` | Step 1. Your Privy login. |
-| `src/flow/steps/ConnectStep.tsx` | Step 2. Connect, disconnect, and session renewal. |
-| `src/flow/steps/SetupStep.tsx` | Step 3. Wait until wallets are active. |
-| `src/flow/steps/DepositStep.tsx` | Step 4. USDC deposit from the user's funding wallet. |
-| `src/flow/steps/OpenStep.tsx` | Step 5. Estimate, then open with a stable order id. |
-| `src/flow/steps/PositionsStep.tsx` | Step 6. Close and reshield. |
-| `vendor/shieldtx-sdk` | The ShieldTX client. It signs inside the hosted window. |
+| `src/shieldtx/guide.ts` | Wallet-ready rule and stable retry ids. |
+| `src/flow/steps/SignInStep.tsx` | Step 1 |
+| `src/flow/steps/ConnectStep.tsx` | Step 2 |
+| `src/flow/steps/SetupStep.tsx` | Step 3 |
+| `src/flow/steps/DepositStep.tsx` | Step 4 |
+| `src/flow/steps/OpenStep.tsx` | Step 5 |
+| `src/flow/steps/PositionsStep.tsx` | Step 6 |
+| `vendor/shieldtx-sdk` | ShieldTX client. Signing happens in the hosted window. |
 
-`vendor/shieldtx-sdk` is the partner client (`useShieldTx`, account, balance, deposit, and trading calls). Leave it unchanged unless you are upgrading the client on purpose.
+Leave `vendor/shieldtx-sdk` unchanged unless you are upgrading the client on purpose.
 
-## What you register with ShieldTX
+## Test the full trading path
 
-- Your public Privy app ID.
-- Your ES256 token-verification public key.
-- Every frontend origin, including `http://localhost:3000` while developing.
+On a trading-enabled test coordinator:
 
-ShieldTX links each consenting user by your app ID and their Privy user ID. Policies, recipient sets, and empty trading wallets are created by the coordinator during connect. This UI does not send policy rules.
-
-## Run
-
-Use Node.js 22 or newer.
-
-```sh
-npm install
-cp .env.example .env.local
-```
-
-Set both values in `.env.local`:
-
-```sh
-NEXT_PUBLIC_PRIVY_APP_ID=<your Privy app ID>
-NEXT_PUBLIC_SHIELDTX_API_URL=https://<coordinator-origin>/api/shieldtx
-```
-
-Use the coordinator URL from your integration. A trailing `/api/shieldtx` is removed before the client adds it back, so either form works.
-
-```sh
-npm run dev
-```
-
-Open `http://localhost:3000`. If Privy restricts domains, add that exact origin in the Privy dashboard.
-
-## The six steps
-
-1. **Sign in** with your Privy app. Each coordinator request asks `getAccessToken()` again.
-2. **Connect ShieldTX** from the button click. The user logs into ShieldTX and approves the link. The window then closes.
-3. **Wait for wallets.** Connect starts setup automatically: policies, recipient sets, and empty wallets. Prewarming moves no funds. The page is ready when `setupReady` is true and one position wallet plus one relay wallet are `available` with `revocationState: "active"`.
-4. **Deposit** USDC from the user's funding wallet. Wait until the header shows spendable USDC. A confirmed vault transaction is not spendable until the balance poll updates.
-5. **Open** a trade. `estimate` only calculates funding headroom. `open` shows the order in the ShieldTX window, where the user signs the funding intent. Keep the same order id if you retry.
-6. **Close**, then **reshield** if the return needs another request. Follow `reshieldStage` and the spendable balance.
-
-Disconnect blocks new setup, wallet replenishment, and new opens. Trades already accepted can still be closed, and reshield stays available. Signing out of your app does not remove the saved link.
-
-If a balance read returns `READ_SESSION_REQUIRED`, use **Refresh ShieldTX session**. That button opens the approval window. Ordinary balance polling does not.
-
-## Retry rule
-
-A lost open is looked up with `GET /orders/{clientOrderId}` before it is signed again. The retry sends the same order id. Discard the attempt before editing the order, because a changed order needs a new id. Close uses one stable close id per trade.
-
-## Check the logic
-
-```sh
-npm test
-npm run typecheck
-```
-
-## Try it on a test coordinator
-
-- Enable Privy test accounts for your development app.
-- Sign in with that app, and use a separate ShieldTX test account in the hosted window.
-- Connect, and wait until both wallets are active. The balance line should start updating on its own.
-- Refresh the read session, connect again, and disconnect.
-- On a trading-enabled test network: fund the test wallet, then deposit, wait for spendable USDC, open, close, and reshield. Confirm the returned balance before you finish.
+1. Fund the configured testnet wallet.
+2. Connect and wait until both wallets are active.
+3. Confirm the balance line updates on its own.
+4. Deposit, wait for spendable USDC, open, close, then reshield.
+5. Confirm the returned balance before you finish.
+6. Try session refresh, connect again, and disconnect.
