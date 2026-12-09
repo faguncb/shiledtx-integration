@@ -5,7 +5,7 @@ import { Step } from "./Step";
 
 export function ConnectStep() {
   const { authenticated, busy, run, shield, poll } = useDesk();
-  const { connect, disconnect, connected, canConnect, renewReadSession } = shield;
+  const { connect, disconnect, connected, canConnect, renewReadSession, error } = shield;
 
   return (
     <Step
@@ -16,14 +16,17 @@ export function ConnectStep() {
       <div className="row">
         <button
           className="primary"
-          disabled={!authenticated || !canConnect || busy}
+          disabled={busy}
           onClick={() =>
-            void run(
-              connected ? disconnect : connect,
-              connected
-                ? "Disconnected. New setup and new trades are blocked. Accepted trades can still be closed."
-                : "Connected. ShieldTX is creating policies, recipient sets, and empty trading wallets.",
-            )
+            void run(async () => {
+              if (!authenticated) throw new Error("Sign in before connecting ShieldTX.");
+              if (!connected && !canConnect) {
+                throw new Error(error || "The coordinator has not shared the ShieldTX login address yet.");
+              }
+              await (connected ? disconnect() : connect());
+            }, connected
+              ? "Disconnected. New setup and new trades are blocked. Accepted trades can still be closed."
+              : "Connected. ShieldTX is creating policies, recipient sets, and empty trading wallets.")
           }
         >
           {connected ? "Disconnect ShieldTX" : "Connect ShieldTX"}
@@ -45,7 +48,9 @@ export function ConnectStep() {
         )}
       </div>
       {!authenticated && <p className="hint">Sign in first. The coordinator needs your Privy user id.</p>}
-      {authenticated && !canConnect && <p className="hint">Waiting for the coordinator to share the ShieldTX login address.</p>}
+      {authenticated && !connected && !canConnect && (
+        <p className="hint">Connect will open the ShieldTX window once the coordinator shares its login address.</p>
+      )}
       {poll.sessionExpired && (
         <p className="hint">The balance session expired. Balance polling stays on this page; renewal opens the ShieldTX window.</p>
       )}

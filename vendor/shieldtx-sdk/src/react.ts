@@ -7,9 +7,9 @@ import { createShieldTx } from "./client";
 import { raw } from "./crypto";
 import { openShieldTx } from "./popup";
 import type { Operation } from "./operation";
-import { readTokenSchema, unshieldResultSchema, type Config, type Snapshot } from "./schema";
+import { readTokenSchema, snapshotSchema, unshieldResultSchema, type Config, type Snapshot } from "./schema";
 import { hostedSigner } from "./signer";
-import { transport } from "./transport";
+import { ShieldTxApiError, transport } from "./transport";
 
 export type UseShieldTxOptions = {
   /** The coordinator root, e.g. https://coordinator.shieldtx.xyz. */
@@ -56,8 +56,16 @@ export function useShieldTx({ apiUrl, getAccessToken, userId, appId, userOwned =
     const user = current.current.userId;
     if (!user) return null;
     const version = generation.current;
-    const [config, account] = await Promise.all([base.client.config(), base.client.account()]);
-    if (appId && config.appId !== appId) throw new Error("Frontend and coordinator use different requester apps");
+    const config = await base.client.config();
+    // A missing app id means this coordinator does not pin one. Only a different id is a mismatch.
+    if (appId && config.appId && config.appId !== appId) throw new Error("Frontend and coordinator use different requester apps");
+    // /account can 401 before the user has linked ShieldTX. Config is still enough to open the login window.
+    const account = await base.client.account().catch((error: unknown) => {
+      if (error instanceof ShieldTxApiError && (error.status === 401 || error.status === 404)) {
+        return snapshotSchema.parse({ connection: null, wallets: [], trades: [], nsRoot: null, setupReady: false });
+      }
+      throw error;
+    });
     if (current.current.userId !== user || generation.current !== version) return null;
     const value = { userId: user, config, account };
     setLoaded(value);
