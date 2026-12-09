@@ -1,11 +1,12 @@
 "use client";
 
+import { shieldTxApiUrl } from "../../config";
 import { useDesk } from "../desk";
 import { Step } from "./Step";
 
 export function ConnectStep() {
   const { authenticated, busy, run, shield, poll } = useDesk();
-  const { connect, disconnect, connected, canConnect, renewReadSession, error } = shield;
+  const { connect, disconnect, connected, canConnect, renewReadSession } = shield;
 
   return (
     <Step
@@ -17,17 +18,32 @@ export function ConnectStep() {
         <button
           className="primary"
           disabled={busy}
-          onClick={() =>
+          onClick={() => {
+            if (!authenticated) {
+              void run(async () => {
+                throw new Error("Sign in before connecting ShieldTX.");
+              }, "");
+              return;
+            }
+            if (connected) {
+              void run(
+                disconnect,
+                "Disconnected. New setup and new trades are blocked. Accepted trades can still be closed.",
+              );
+              return;
+            }
+            // Open during the click. The login address is loaded into this window after config returns.
+            const popup = window.open("about:blank", "shieldtx-connect", "popup,width=520,height=740");
             void run(async () => {
-              if (!authenticated) throw new Error("Sign in before connecting ShieldTX.");
-              if (!connected && !canConnect) {
-                throw new Error(error || "The coordinator has not shared the ShieldTX login address yet.");
+              try {
+                if (!popup) throw new Error("Allow the ShieldTX popup and try again");
+                await connect(popup);
+              } catch (error) {
+                if (popup && !popup.closed) popup.close();
+                throw error;
               }
-              await (connected ? disconnect() : connect());
-            }, connected
-              ? "Disconnected. New setup and new trades are blocked. Accepted trades can still be closed."
-              : "Connected. ShieldTX is creating policies, recipient sets, and empty trading wallets.")
-          }
+            }, "Connected. ShieldTX is creating policies, recipient sets, and empty trading wallets.");
+          }}
         >
           {connected ? "Disconnect ShieldTX" : "Connect ShieldTX"}
         </button>
@@ -49,7 +65,7 @@ export function ConnectStep() {
       </div>
       {!authenticated && <p className="hint">Sign in first. The coordinator needs your Privy user id.</p>}
       {authenticated && !connected && !canConnect && (
-        <p className="hint">Connect will open the ShieldTX window once the coordinator shares its login address.</p>
+        <p className="hint">Connect opens the ShieldTX window and asks {shieldTxApiUrl} for the login address.</p>
       )}
       {poll.sessionExpired && (
         <p className="hint">The balance session expired. Balance polling stays on this page; renewal opens the ShieldTX window.</p>
