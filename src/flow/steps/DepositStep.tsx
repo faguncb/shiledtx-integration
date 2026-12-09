@@ -11,8 +11,8 @@ export function DepositStep() {
   const [amount, setAmount] = useState("10");
   const [selected, setSelected] = useState("");
   const wallet = wallets.find((item) => item.address === selected) ?? wallets[0];
-  const executionEnabled = poll.config?.executionEnabled === true;
   const client = shield.client;
+  const executionKnownOff = poll.config !== null && poll.config.executionEnabled !== true;
 
   return (
     <Step
@@ -37,13 +37,17 @@ export function DepositStep() {
           </select>
         </label>
         <button
-          disabled={!client || !shield.connected || !executionEnabled || !wallet || busy}
+          className="primary"
+          disabled={!wallet || busy}
           onClick={() => {
-            if (!client || !wallet) return;
-            void run(
-              () => client.deposit(amount, asFundingWallet(wallet)),
-              "Deposit confirmed. The spendable balance updates after indexing.",
-            );
+            if (!wallet) return;
+            const fundingWallet = wallet;
+            void run(async () => {
+              if (!client || !shield.connected) {
+                throw new Error("Connect ShieldTX in step 2 before depositing. The funding wallet is already connected.");
+              }
+              return client.deposit(amount, asFundingWallet(fundingWallet));
+            }, "Deposit confirmed. The spendable balance updates after indexing.");
           }}
         >
           Deposit
@@ -52,8 +56,11 @@ export function DepositStep() {
           {!walletsReady ? "Checking wallets…" : wallet ? "Wallet connected" : "Connect a wallet"}
         </button>
       </div>
-      {poll.config && !executionEnabled && (
-        <p className="hint">Deposits stay off until this coordinator enables trading.</p>
+      {wallet && !shield.connected && (
+        <p className="hint">Funding wallet is connected. Connect ShieldTX in step 2, then deposit.</p>
+      )}
+      {wallet && shield.connected && executionKnownOff && (
+        <p className="hint">This coordinator has not enabled trading yet. Deposit will say so if you try now.</p>
       )}
       <p className="hint">Use a decimal string with at most six places, such as 10 or 10.50.</p>
     </Step>

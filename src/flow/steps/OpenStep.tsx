@@ -24,7 +24,7 @@ export function OpenStep() {
   const [estimate, setEstimate] = useState("—");
   const client = shield.client;
   const walletsReady = tradingWalletsReady(poll.account?.wallets ?? []);
-  const executionEnabled = poll.config?.executionEnabled === true;
+  const executionKnownOff = poll.config !== null && poll.config.executionEnabled !== true;
   const shown = pending ?? draft;
 
   useEffect(() => {
@@ -54,7 +54,12 @@ export function OpenStep() {
   }
 
   async function submit() {
-    if (!client) return;
+    if (!client || !shield.connected) {
+      throw new Error("Connect ShieldTX before opening a trade.");
+    }
+    if (!walletsReady) {
+      throw new Error("Wait until step 3 shows an active position wallet and an active relay wallet.");
+    }
     const order = pending ?? { ...draft, clientOrderId: crypto.randomUUID() };
     setPending(order);
     // A lost response is looked up before a second signature. The same order object is reused.
@@ -147,7 +152,7 @@ export function OpenStep() {
         <p className="hint">Funding required: {estimate} USDC. That includes margin plus headroom, and it does not submit the trade.</p>
         {pending && <p className="hint">Retry id {pending.clientOrderId}. Edit the order only after you discard this attempt.</p>}
         <div className="row">
-          <button className="primary" type="submit" disabled={!client || !shield.connected || !executionEnabled || !walletsReady || busy}>
+          <button className="primary" type="submit" disabled={busy}>
             {pending ? "Retry the same order" : "Approve and open"}
           </button>
           {pending && (
@@ -157,8 +162,13 @@ export function OpenStep() {
           )}
         </div>
       </form>
-      {poll.config && !executionEnabled && <p className="hint">Opens stay off until this coordinator enables trading.</p>}
-      {shield.connected && !walletsReady && <p className="hint">The open button waits until step 3 shows both wallets as active.</p>}
+      {!shield.connected && <p className="hint">Connect ShieldTX before opening a trade.</p>}
+      {shield.connected && !walletsReady && (
+        <p className="hint">Step 3 still needs an active position wallet and an active relay wallet.</p>
+      )}
+      {shield.connected && walletsReady && executionKnownOff && (
+        <p className="hint">This coordinator has not enabled trading yet. Approve and open will say so if you try now.</p>
+      )}
     </Step>
   );
 }
