@@ -12,10 +12,11 @@ export function ConnectStep() {
     <Step
       n="2"
       title="Connect ShieldTX"
-      why="The hosted window verifies both logins and saves the link. Connect, disconnect, and session renewal start from a click so the browser can open that window."
+      why="Call connect() from this click. The SDK opens the ShieldTX window, the user approves the link, and the hook then creates policies and empty wallets by itself."
     >
       <div className="row">
         <button
+          type="button"
           className="primary"
           disabled={busy}
           onClick={() => {
@@ -25,30 +26,20 @@ export function ConnectStep() {
               }, "");
               return;
             }
-            if (connected) {
-              void run(
-                disconnect,
-                "Disconnected. New setup and new trades are blocked. Accepted trades can still be closed.",
-              );
-              return;
-            }
-            // Open during the click. The login address is loaded into this window after config returns.
-            const popup = window.open("about:blank", "shieldtx-connect", "popup,width=520,height=740");
-            void run(async () => {
-              try {
-                if (!popup) throw new Error("Allow the ShieldTX popup and try again");
-                await connect(popup);
-              } catch (error) {
-                if (popup && !popup.closed) popup.close();
-                throw error;
-              }
-            }, "Connected. ShieldTX is creating policies, recipient sets, and empty trading wallets.");
+            // Pass connect itself so window.open runs in this click, before any await.
+            void run(
+              connected ? disconnect : connect,
+              connected
+                ? "Disconnected. New setup, wallet replenishment, and new trades are stopped. Accepted trades can still be closed."
+                : "Connected. ShieldTX is creating the policy, recipient sets, and empty trading wallets.",
+            );
           }}
         >
           {connected ? "Disconnect ShieldTX" : "Connect ShieldTX"}
         </button>
         {poll.sessionExpired && (
           <button
+            type="button"
             disabled={!connected || busy}
             onClick={() =>
               void run(async () => {
@@ -65,10 +56,12 @@ export function ConnectStep() {
       </div>
       {!authenticated && <p className="hint">Sign in first. The coordinator needs your Privy user id.</p>}
       {authenticated && !connected && !canConnect && (
-        <p className="hint">Connect opens the ShieldTX window and asks {shieldTxApiUrl} for the login address.</p>
+        <p className="hint">
+          Waiting for {shieldTxApiUrl} to return the ShieldTX login address. Connect opens that window as soon as it arrives.
+        </p>
       )}
       {poll.sessionExpired && (
-        <p className="hint">The balance session expired. Balance polling stays on this page; renewal opens the ShieldTX window.</p>
+        <p className="hint">A balance read needs a new session. Refresh opens the ShieldTX window. Ordinary balance polling does not.</p>
       )}
     </Step>
   );

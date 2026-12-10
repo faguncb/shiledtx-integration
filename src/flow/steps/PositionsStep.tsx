@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import type { PositionAction } from "@shieldtx/sdk";
+import { useEffect, useRef, useState } from "react";
 import { shortId, stableId } from "../../shieldtx/guide";
 import { useDesk } from "../desk";
 import { Step } from "./Step";
@@ -19,7 +20,7 @@ export function PositionsStep() {
     <Step
       n="6"
       title="Close and reshield"
-      why="Close exits the position or cancels a funded trade that is still waiting for entry. Reshield returns USDC to the shielded balance. Watch the balance in the header until it is spendable."
+      why="Close exits the full position, a resting limit entry, or a funded trade still waiting for entry. Changes to an open trade use client.action and do not open the ShieldTX window. Reshield returns USDC to the shielded balance."
     >
       {trades.length === 0 ? (
         <p className="hint">No trades yet. Stages appear here after an open is accepted. Accepted does not mean filled.</p>
@@ -54,6 +55,7 @@ export function PositionsStep() {
                   <td>
                     {canClose && (
                       <button
+                        type="button"
                         disabled={!client || busy}
                         onClick={() => {
                           if (!client) return;
@@ -64,8 +66,27 @@ export function PositionsStep() {
                           );
                         }}
                       >
-                        {trade.stage === "open" ? "Close position" : "Cancel and return"}
+                        {trade.stage === "open" ? "Close position" : trade.tif ? "Cancel resting entry" : "Cancel and return"}
                       </button>
+                    )}
+                    {client && trade.stage === "open" && (
+                      <TradeActions
+                        busy={busy}
+                        onSubmit={(action) =>
+                          run(() => client.action(trade.tradeId, action), "Hyperliquid accepted the change.")
+                        }
+                      />
+                    )}
+                    {client && trade.stage === "entry_submitted" && trade.tif && (
+                      <EntryPrice
+                        busy={busy}
+                        onSubmit={(limitPx) =>
+                          run(
+                            () => client.action(trade.tradeId, { action: "setEntryPx", limitPx }),
+                            "Resting entry price updated.",
+                          )
+                        }
+                      />
                     )}
                     {canReshield && (
                       <button
@@ -87,5 +108,92 @@ export function PositionsStep() {
         </table>
       )}
     </Step>
+  );
+}
+
+function TradeActions({
+  busy,
+  onSubmit,
+}: {
+  busy: boolean;
+  onSubmit: (action: PositionAction) => Promise<void>;
+}) {
+  const [kind, setKind] = useState<"setTpsl" | "batchSetTpsl" | "cancelTpsl" | "updateLeverage">("setTpsl");
+  const [tpsl, setTpsl] = useState<"tp" | "sl">("tp");
+  const [value, setValue] = useState("");
+  const [sl, setSl] = useState("");
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const action: PositionAction =
+          kind === "cancelTpsl"
+            ? { action: "cancelTpsl", tpsl }
+            : kind === "updateLeverage"
+              ? { action: "updateLeverage", leverage: Number(value) }
+              : kind === "batchSetTpsl"
+                ? {
+                    action: "batchSetTpsl",
+                    legs: [
+                      ...(value.trim() ? [{ tpsl: "tp" as const, triggerPx: value.trim() }] : []),
+                      ...(sl.trim() ? [{ tpsl: "sl" as const, triggerPx: sl.trim() }] : []),
+                    ],
+                  }
+                : { action: "setTpsl", tpsl, triggerPx: value.trim() };
+        void onSubmit(action);
+      }}
+    >
+      <select value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
+        <option value="setTpsl">Move TP or SL</option>
+        <option value="batchSetTpsl">Move TP and SL</option>
+        <option value="cancelTpsl">Cancel TP or SL</option>
+        <option value="updateLeverage">Change leverage</option>
+      </select>
+      {kind !== "updateLeverage" && kind !== "batchSetTpsl" && (
+        <select value={tpsl} onChange={(event) => setTpsl(event.target.value as "tp" | "sl")}>
+          <option value="tp">Take-profit</option>
+          <option value="sl">Stop-loss</option>
+        </select>
+      )}
+      {kind !== "cancelTpsl" && (
+        <input
+          value={value}
+          inputMode="decimal"
+          placeholder={kind === "updateLeverage" ? "Leverage 1–100" : "Trigger price"}
+          onChange={(event) => setValue(event.target.value)}
+          required={kind !== "batchSetTpsl"}
+        />
+      )}
+      {kind === "batchSetTpsl" && (
+        <input value={sl} inputMode="decimal" placeholder="Stop-loss price" onChange={(event) => setSl(event.target.value)} />
+      )}
+      <button type="submit" disabled={busy}>
+        Apply
+      </button>
+    </form>
+  );
+}
+
+function EntryPrice({ busy, onSubmit }: { busy: boolean; onSubmit: (limitPx: string) => Promise<void> }) {
+  const [limitPx, setLimitPx] = useState("");
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void onSubmit(limitPx.trim());
+      }}
+    >
+      <input
+        value={limitPx}
+        inputMode="decimal"
+        placeholder="New limit price"
+        onChange={(event) => setLimitPx(event.target.value)}
+        required
+      />
+      <button type="submit" disabled={busy}>
+        Move limit
+      </button>
+    </form>
   );
 }

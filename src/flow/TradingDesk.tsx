@@ -7,6 +7,7 @@ import { OpenStep } from "./steps/OpenStep";
 import { PositionsStep } from "./steps/PositionsStep";
 import { SetupStep } from "./steps/SetupStep";
 import { SignInStep } from "./steps/SignInStep";
+import { WithdrawStep } from "./steps/WithdrawStep";
 
 export function TradingDesk() {
   return (
@@ -52,6 +53,7 @@ function Desk() {
         <DepositStep />
         <OpenStep />
         <PositionsStep />
+        <WithdrawStep />
       </ol>
     </main>
   );

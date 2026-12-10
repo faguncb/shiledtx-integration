@@ -78,7 +78,7 @@ export function OpenStep() {
     <Step
       n="5"
       title="Open a trade"
-      why="Estimate only calculates funding headroom. Open asks the ShieldTX window to sign the funding intent. Amounts and prices are decimal strings."
+      why="Estimate only calculates funding headroom. Open runs from this click: the ShieldTX window signs the funding intent. Leave the limit price empty for a market entry. Reuse the same order id if you retry."
     >
       <form
         onSubmit={(event) => {
@@ -126,6 +126,27 @@ export function OpenStep() {
               disabled={pending !== null}
               onChange={(event) => update({ leverage: Number(event.target.value) })}
               required
+            />
+          </label>
+          <label>
+            Margin mode
+            <select
+              value={shown.isCross ? "cross" : "isolated"}
+              disabled={pending !== null}
+              onChange={(event) => update({ isCross: event.target.value === "cross" ? true : undefined })}
+            >
+              <option value="isolated">Isolated</option>
+              <option value="cross">Cross</option>
+            </select>
+          </label>
+          <label>
+            Limit price
+            <input
+              value={shown.limitPx ?? ""}
+              disabled={pending !== null}
+              inputMode="decimal"
+              placeholder="Empty = market"
+              onChange={(event) => update({ limitPx: event.target.value || undefined })}
             />
           </label>
           <label>

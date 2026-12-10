@@ -100,15 +100,14 @@ export function useShieldTx({ apiUrl, getAccessToken, userId, appId, userOwned =
   const binding = active?.account.connection;
 
   // The coordinator supplies the approved login/signing origin.
-  function hosted(request: Operation, popup?: Window | null, originOverride?: string) {
-    const user = active?.userId ?? current.current.userId;
-    const origin = originOverride ?? active?.config.authAppOrigin;
+  function hosted(request: Operation) {
+    const user = active?.userId;
+    const origin = active?.config.authAppOrigin;
     const signal = abort.current?.signal;
     if (!origin || !signal || !user || current.current.userId !== user) throw new Error("Wait for ShieldTX configuration");
     return openShieldTx({
       origin,
       request,
-      popup,
       getAccessToken: () => current.current.getAccessToken(),
       isCurrent: () => current.current.userId === user,
       signal,
@@ -141,23 +140,16 @@ export function useShieldTx({ apiUrl, getAccessToken, userId, appId, userOwned =
     await refresh();
   }
 
-  /** Call from the Connect ShieldTX button. Login and initial wallet setup happen here. */
-  async function connect(popup?: Window | null) {
+  /** Call from the Connect ShieldTX button. The ShieldTX window opens inside this call, before any await. */
+  async function connect() {
     const user = current.current.userId;
     if (!user) throw new Error("Sign in before connecting ShieldTX.");
-    let origin = active?.config.authAppOrigin ?? null;
-    if (!origin) {
-      let value;
-      try {
-        value = await refresh();
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : "request failed";
-        throw new Error(`Could not reach the ShieldTX coordinator at ${apiUrl}. ${detail}`);
-      }
-      origin = value?.config.authAppOrigin ?? null;
+    if (!active?.config.authAppOrigin) {
+      throw new Error(
+        `ShieldTX login is not ready. Sign in, and make sure the coordinator at ${apiUrl} is running so /config can return the login address.`,
+      );
     }
-    if (!origin) throw new Error(`The coordinator at ${apiUrl} did not share a ShieldTX login address.`);
-    await hosted({ operation: "connect" }, popup, origin);
+    await hosted({ operation: "connect" });
     if (current.current.userId !== user) throw new Error("Account changed during connection");
     generation.current++;
     const value = await refresh();

@@ -70,7 +70,7 @@ Other commands:
 
 ## Use the app, step by step
 
-Work through the six cards on the page in order. The header shows the network and the spendable USDC balance. Account and balance reads refresh every five seconds and do not open the ShieldTX window.
+Work through the cards on the page in order. The header shows the network and the spendable USDC balance. Account and balance reads refresh every five seconds and do not open the ShieldTX window. `client.stream()` is available on the client when you want live trade events instead of the account poll.
 
 ### 1. Sign in with your Privy app
 
@@ -80,13 +80,15 @@ Signing out of this app leaves the saved ShieldTX link in place. It does not dis
 
 ### 2. Connect ShieldTX
 
-Click **Connect ShieldTX**. The click is required so the browser can open the hosted window.
+Click **Connect ShieldTX**. That click calls `connect()` directly. The SDK opens the ShieldTX window. Do not open a window yourself, and do not call the setup route. The hook does both.
 
 In that window the user signs up or logs in, then approves linking their ShieldTX account to your app. ShieldTX checks both access tokens, checks wallet ownership, and saves the connection. The window also starts the session used for balance reads, then closes.
 
-After a successful connect, the coordinator creates policies, recipient sets, and empty trading wallets. That setup moves no funds.
+After the window closes, the hook starts setup on its own. The coordinator creates the policy, recipient sets, and empty trading wallets. That setup moves no funds. The hook keeps the setup request id, so a retry does not create a second batch.
 
-**Disconnect ShieldTX** blocks new setup, wallet replenishment, and new trades. Trades that were already accepted can still be closed, and reshield stays available.
+The login address comes from `GET /config`. The coordinator in `.env.local` has to be running before that address exists. If the browser blocks the window, allow popups for this site.
+
+**Disconnect ShieldTX** stops new setup, wallet replenishment, and new trades (`CONNECTION_REVOKED`). Trades that were already accepted can still be closed, and reshield stays available.
 
 If a balance read returns `READ_SESSION_REQUIRED`, the page shows **Refresh ShieldTX session**. Click it to open the approval window again, then balance polling resumes.
 
@@ -107,23 +109,31 @@ Enter a USDC amount as a decimal string with at most six decimal places, such as
 
 The client switches to the chain from the coordinator (Arbitrum, or Arbitrum Sepolia on testnet), approves USDC if needed, and sends the vault deposit. A confirmed transaction is not spendable yet. Wait until **Spendable USDC** in the header updates.
 
-Deposit and open stay disabled until the coordinator reports that trading is enabled.
+The coordinator must have trading enabled. If it does not, the deposit call reports that instead of sending the wallet transaction.
 
 ### 5. Open a trade
 
-Fill in the market, direction, margin, and leverage. Take-profit and stop-loss prices are optional. Amounts and prices are decimal strings.
+Fill in the market, direction, margin, and leverage. A limit price makes the entry rest until it fills. Leave it empty for a market entry. Cross margin is optional. Take-profit and stop-loss prices are optional. Amounts and prices are decimal strings.
 
-**Funding required** is only an estimate. It includes margin plus headroom and does not submit the order.
+**Funding required** is only an estimate. It includes margin plus headroom and it does not submit the order.
 
-Click **Approve and open**. The ShieldTX window shows the order, and the user signs the funding intent. The coordinator funds the protocol and sends the order to Hyperliquid. The page then shows the trade id and follows its stage. An accepted open is not the same as a filled trade.
+Click **Approve and open**. That calls `client.open(order)` from the click. The ShieldTX window shows the order and the user signs the funding intent. The page then follows the trade stage. An accepted open is not the same as a filled trade.
 
 If the open response is lost, click **Retry the same order**. The retry looks up `GET /orders/{clientOrderId}` and reuses the same order id. Click **Discard and edit** before changing the order, because a different order needs a new id.
 
-### 6. Close and reshield
+### 6. Change, close, and reshield
 
-On an open position, click **Close position**. On a funded trade that is still waiting for entry, click **Cancel and return**. Each trade keeps one close id, and a retry of that close reuses it.
+On an open position you can move or cancel take-profit and stop-loss, or change leverage, with **Apply**. Those calls use `client.action` and do not open the ShieldTX window. On a resting limit entry, **Move limit** changes the price until any of it fills.
+
+**Close position** closes the full position. **Cancel resting entry** or **Cancel and return** cancels a limit that is still resting, or a funded trade still waiting for entry. Each trade keeps one close id, and a retry of that close reuses it.
 
 Click **Reshield** when the return to the shielded balance needs to be requested or resumed. Watch `reshieldStage` in the table and **Spendable USDC** in the header until the returned funds are spendable.
+
+### 7. Withdraw to a wallet
+
+Click **Unshield** from that button. The ShieldTX window signs the withdrawal. Funds become claimable on Arbitrum after the next proven batch.
+
+Click **Show withdrawals** to approve a read token, then the page lists each withdrawal as queued, proved, claimable, or claimed. **Claim** sends a claimable withdrawal from the vault to its recipient. `READ_TOKEN_REJECTED` means that token expired. Show withdrawals asks for a new one.
 
 ## Where each step lives
 
@@ -141,7 +151,8 @@ Read the source in this order.
 | `src/flow/steps/SetupStep.tsx` | Step 3 |
 | `src/flow/steps/DepositStep.tsx` | Step 4 |
 | `src/flow/steps/OpenStep.tsx` | Step 5 |
-| `src/flow/steps/PositionsStep.tsx` | Step 6 |
+| `src/flow/steps/PositionsStep.tsx` | Step 6. Close, reshield, and trade changes |
+| `src/flow/steps/WithdrawStep.tsx` | Step 7. Unshield, history, and claim |
 | `vendor/shieldtx-sdk` | ShieldTX client. Signing happens in the hosted window. |
 
 Leave `vendor/shieldtx-sdk` unchanged unless you are upgrading the client on purpose.

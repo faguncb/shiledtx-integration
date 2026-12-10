@@ -43,21 +43,16 @@ export function openShieldTx(options: {
   getAccessToken: () => Promise<string | null>;
   isCurrent: () => boolean;
   signal: AbortSignal;
-  /** A window opened during the click, before any await. Reused so the browser allows the login page. */
-  popup?: Window | null;
 }): Promise<unknown> {
+  // postMessage is origin-scoped. A path or trailing slash on the configured URL is the same window.
   const origin = new URL(options.origin).origin;
   if (options.signal.aborted || !options.isCurrent())
     throw new Error("Sign in again before connecting");
   const requestId = crypto.randomUUID();
   const url = new URL(origin);
   url.searchParams.set("requestId", requestId);
-  const popup =
-    options.popup && !options.popup.closed
-      ? options.popup
-      : window.open(url.toString(), "shieldtx-" + requestId, "popup,width=520,height=740");
+  const popup = window.open(url.toString(), "shieldtx-" + requestId, "popup,width=520,height=740");
   if (!popup) throw new Error("Allow the ShieldTX popup and try again");
-  if (options.popup && !options.popup.closed) popup.location.replace(url.toString());
   return new Promise((resolve, reject) => {
     let initialized = false,
       finished = false,
