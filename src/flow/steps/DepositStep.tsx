@@ -1,6 +1,6 @@
 "use client";
 
-import type { EthereumWallet } from "@shieldtx/sdk";
+import type { EthereumWallet } from "@avail-project/shieldtx-sdk";
 import { useState } from "react";
 import { shortId } from "../../shieldtx/guide";
 import { useDesk } from "../desk";
@@ -60,7 +60,7 @@ export function DepositStep() {
         <p className="hint">Funding wallet is connected. Connect ShieldTX in step 2, then deposit.</p>
       )}
       {wallet && shield.connected && executionKnownOff && (
-        <p className="hint">This coordinator has not enabled trading yet. Deposit will say so if you try now.</p>
+        <p className="hint">This coordinator reports executionEnabled false. Deposit is refused with EXECUTION_DISABLED until trading is enabled. Connection and wallet setup still work.</p>
       )}
       <p className="hint">Use a decimal string with at most six places, such as 10 or 10.50.</p>
     </Step>

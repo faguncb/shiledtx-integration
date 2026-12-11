@@ -30,7 +30,7 @@ export function ConnectStep() {
             void run(
               connected ? disconnect : connect,
               connected
-                ? "Disconnected. New setup, wallet replenishment, and new trades are stopped. Accepted trades can still be closed."
+                ? "Disconnected. New setup, wallet replenishment, new trades, and balance reads are stopped. Close, trade changes, and reshield stay available."
                 : "Connected. ShieldTX is creating the policy, recipient sets, and empty trading wallets.",
             );
           }}

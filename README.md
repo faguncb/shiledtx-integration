@@ -2,7 +2,7 @@
 
 This app adds shielded trading to an existing Privy login. A user signs in with your Privy app, approves a ShieldTX link in a hosted window, then deposits and trades from this page.
 
-The browser calls the ShieldTX coordinator with that user's current Privy access token. Your Privy app secret and authorization private keys stay on your own infrastructure. This UI does not send policy rules, wallet owners, or recipient overrides. The coordinator creates those during connect.
+The browser calls the ShieldTX coordinator through `@avail-project/shieldtx-sdk` with that user's current Privy access token. Your Privy app secret and authorization private keys stay on your own infrastructure. This UI does not send policy rules, wallet owners, or recipient overrides. The coordinator creates those during connect. The `appId` passed to `useShieldTx` must be the app ID configured on the coordinator.
 
 ## Before you run it
 
@@ -10,7 +10,7 @@ Register these with ShieldTX:
 
 1. Your public Privy app ID.
 2. Your ES256 token-verification public key.
-3. Every frontend origin, including the scheme and port. For local development that is `http://localhost:3000`.
+3. Every frontend origin, including the scheme and port. Origins must use HTTPS. Plain `http://localhost` is accepted only on test networks. For this dev server that is `http://localhost:3000`. `http://127.0.0.1:3000` is a different origin, so add it too if you open the app that way.
 
 You also need:
 
@@ -88,7 +88,7 @@ After the window closes, the hook starts setup on its own. The coordinator creat
 
 The login address comes from `GET /config`. The coordinator in `.env.local` has to be running before that address exists. If the browser blocks the window, allow popups for this site.
 
-**Disconnect ShieldTX** stops new setup, wallet replenishment, and new trades (`CONNECTION_REVOKED`). Trades that were already accepted can still be closed, and reshield stays available.
+**Disconnect ShieldTX** stops new setup, wallet replenishment, new trades, and balance reads. Those calls return `CONNECTION_REVOKED`. Accepted trades continue, and close, trade changes, and reshield stay available.
 
 If a balance read returns `READ_SESSION_REQUIRED`, the page shows **Refresh ShieldTX session**. Click it to open the approval window again, then balance polling resumes.
 
@@ -109,7 +109,7 @@ Enter a USDC amount as a decimal string with at most six decimal places, such as
 
 The client switches to the chain from the coordinator (Arbitrum, or Arbitrum Sepolia on testnet), approves USDC if needed, and sends the vault deposit. A confirmed transaction is not spendable yet. Wait until **Spendable USDC** in the header updates.
 
-The coordinator must have trading enabled. If it does not, the deposit call reports that instead of sending the wallet transaction.
+Deposit and open are refused unless `client.config()` reports `executionEnabled: true`. The coordinator then returns `EXECUTION_DISABLED`. Connection and wallet setup still work.
 
 ### 5. Open a trade
 
@@ -119,11 +119,11 @@ Fill in the market, direction, margin, and leverage. A limit price makes the ent
 
 Click **Approve and open**. That calls `client.open(order)` from the click. The ShieldTX window shows the order and the user signs the funding intent. The page then follows the trade stage. An accepted open is not the same as a filled trade.
 
-If the open response is lost, click **Retry the same order**. The retry looks up `GET /orders/{clientOrderId}` and reuses the same order id. Click **Discard and edit** before changing the order, because a different order needs a new id.
+If the open response is lost, click **Retry the same order**. The retry calls `client.order(clientOrderId)` before submitting again and reuses the same order id. Click **Discard and edit** before changing the order, because a different order needs a new id.
 
 ### 6. Change, close, and reshield
 
-On an open position you can move or cancel take-profit and stop-loss, or change leverage, with **Apply**. Those calls use `client.action` and do not open the ShieldTX window. On a resting limit entry, **Move limit** changes the price until any of it fills.
+On an open position you can move or cancel take-profit and stop-loss, or change leverage, with **Apply**. Those calls use `client.action` and do not open the ShieldTX window. On a resting limit entry, **Update entry** can change the price, the size, or both until any of it fills. Size must be at least 11 USD. If the exchange returns `TPSL_NOT_RESIZED`, set the size back so it matches the attached take-profit and stop-loss.
 
 **Close position** closes the full position. **Cancel resting entry** or **Cancel and return** cancels a limit that is still resting, or a funded trade still waiting for entry. Each trade keeps one close id, and a retry of that close reuses it.
 
@@ -153,9 +153,9 @@ Read the source in this order.
 | `src/flow/steps/OpenStep.tsx` | Step 5 |
 | `src/flow/steps/PositionsStep.tsx` | Step 6. Close, reshield, and trade changes |
 | `src/flow/steps/WithdrawStep.tsx` | Step 7. Unshield, history, and claim |
-| `vendor/shieldtx-sdk` | ShieldTX client. Signing happens in the hosted window. |
+| `@avail-project/shieldtx-sdk` | Published ShieldTX client, version 0.1.0. Signing happens in the hosted window. |
 
-Leave `vendor/shieldtx-sdk` unchanged unless you are upgrading the client on purpose.
+Raise that package version and reinstall when a new SDK release is required. The package is compiled, so Next does not need `transpilePackages` for it.
 
 ## Test the full trading path
 

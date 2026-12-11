@@ -1,6 +1,6 @@
 "use client";
 
-import { ShieldTxApiError, type Config, type ShieldTx, type Snapshot } from "@shieldtx/sdk";
+import { ShieldTxApiError, type Config, type ShieldTx, type Snapshot } from "@avail-project/shieldtx-sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const POLL_MS = 5_000;

@@ -3,7 +3,6 @@ export default {
   agentRules: false,
   // Next blocks cross-origin dev requests. 127.0.0.1 is a different host from localhost.
   allowedDevOrigins: ["127.0.0.1"],
-  transpilePackages: ["@shieldtx/sdk"],
   webpack(config) {
     // Privy imports optional Solana and Farcaster connectors. This integration
     // deposits and trades on Arbitrum, so those packages are left unloaded.

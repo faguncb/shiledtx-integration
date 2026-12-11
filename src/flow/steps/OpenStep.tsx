@@ -1,6 +1,6 @@
 "use client";
 
-import type { Order } from "@shieldtx/sdk";
+import type { Order } from "@avail-project/shieldtx-sdk";
 import { useEffect, useState } from "react";
 import { tradingWalletsReady } from "../../shieldtx/guide";
 import { useDesk } from "../desk";
@@ -188,7 +188,7 @@ export function OpenStep() {
         <p className="hint">Step 3 still needs an active position wallet and an active relay wallet.</p>
       )}
       {shield.connected && walletsReady && executionKnownOff && (
-        <p className="hint">This coordinator has not enabled trading yet. Approve and open will say so if you try now.</p>
+        <p className="hint">This coordinator reports executionEnabled false. Open is refused with EXECUTION_DISABLED until trading is enabled.</p>
       )}
     </Step>
   );

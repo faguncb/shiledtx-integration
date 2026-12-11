@@ -1,6 +1,6 @@
 "use client";
 
-import type { PositionAction } from "@shieldtx/sdk";
+import type { PositionAction } from "@avail-project/shieldtx-sdk";
 import { useEffect, useRef, useState } from "react";
 import { shortId, stableId } from "../../shieldtx/guide";
 import { useDesk } from "../desk";
@@ -80,10 +80,10 @@ export function PositionsStep() {
                     {client && trade.stage === "entry_submitted" && trade.tif && (
                       <EntryPrice
                         busy={busy}
-                        onSubmit={(limitPx) =>
+                        onSubmit={(change) =>
                           run(
-                            () => client.action(trade.tradeId, { action: "setEntryPx", limitPx }),
-                            "Resting entry price updated.",
+                            () => client.action(trade.tradeId, { action: "setEntryPx", ...change }),
+                            "Resting entry updated.",
                           )
                         }
                       />
@@ -175,13 +175,25 @@ function TradeActions({
   );
 }
 
-function EntryPrice({ busy, onSubmit }: { busy: boolean; onSubmit: (limitPx: string) => Promise<void> }) {
+function EntryPrice({
+  busy,
+  onSubmit,
+}: {
+  busy: boolean;
+  onSubmit: (change: { limitPx?: string; sizeUsd?: string }) => Promise<void>;
+}) {
   const [limitPx, setLimitPx] = useState("");
+  const [sizeUsd, setSizeUsd] = useState("");
+  const price = limitPx.trim();
+  const size = sizeUsd.trim();
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void onSubmit(limitPx.trim());
+        void onSubmit({
+          ...(price ? { limitPx: price } : {}),
+          ...(size ? { sizeUsd: size } : {}),
+        });
       }}
     >
       <input
@@ -189,11 +201,17 @@ function EntryPrice({ busy, onSubmit }: { busy: boolean; onSubmit: (limitPx: str
         inputMode="decimal"
         placeholder="New limit price"
         onChange={(event) => setLimitPx(event.target.value)}
-        required
       />
-      <button type="submit" disabled={busy}>
-        Move limit
+      <input
+        value={sizeUsd}
+        inputMode="decimal"
+        placeholder="New size (USD)"
+        onChange={(event) => setSizeUsd(event.target.value)}
+      />
+      <button type="submit" disabled={busy || (!price && !size)}>
+        Update entry
       </button>
+      <p className="hint">Pass a price, a size, or both. Size must be at least 11 USD. If the exchange returns TPSL_NOT_RESIZED, set the size back so it matches the take-profit and stop-loss.</p>
     </form>
   );
 }

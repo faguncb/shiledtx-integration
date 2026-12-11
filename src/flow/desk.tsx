@@ -1,7 +1,7 @@
 "use client";
 
 import { usePrivy, useWallets } from "@privy-io/react-auth";
-import { useShieldTx } from "@shieldtx/sdk/react";
+import { useShieldTx } from "@avail-project/shieldtx-sdk/react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { privyAppId, shieldTxApiUrl } from "../config";
 import { useAccountPolling } from "../shieldtx/useAccountPolling";
@@ -10,8 +10,8 @@ import { useAccountPolling } from "../shieldtx/useAccountPolling";
  * One place that owns the Privy session, the ShieldTX hook, and the five-second polls.
  * Steps read this with useDesk() so each file can stay focused on a single guide step.
  *
- * userOwned stays false: the coordinator creates policies, recipient sets, and empty wallets
- * during connect(). This page never sends policy rules.
+ * Default setup is ShieldTX-managed: the coordinator creates the policy, recipient sets,
+ * and empty wallets during connect(). This page never sends policy rules.
  */
 export function DeskProvider({ children }: { children: ReactNode }) {
   const { ready, authenticated, login, logout, user, getAccessToken, connectWallet } = usePrivy();
@@ -21,7 +21,6 @@ export function DeskProvider({ children }: { children: ReactNode }) {
     getAccessToken,
     userId: user?.id,
     appId: privyAppId,
-    userOwned: false,
   });
   const poll = useAccountPolling(shield.client, shield.connected);
   const [busy, setBusy] = useState(false);

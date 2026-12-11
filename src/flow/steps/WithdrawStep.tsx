@@ -1,6 +1,6 @@
 "use client";
 
-import { ShieldTxApiError, type Withdrawal } from "@shieldtx/sdk";
+import { ShieldTxApiError, type Withdrawal } from "@avail-project/shieldtx-sdk";
 import { useEffect, useState } from "react";
 import { formatUnits } from "viem";
 import { shortId } from "../../shieldtx/guide";
